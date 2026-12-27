@@ -2671,6 +2671,15 @@ std::string GuestContainer::LoadApk(const std::string& apk_path, const std::stri
         ARMBAT_LOG_INFO("Armbat", "stdio: legacy stream layout compatibility loaded");
     }
 
+    // Libraries built for API 26+ import functions the guest libc predates.
+    // Global and ahead of the application, like the shims above.
+    const std::uint32_t compat_handle =
+        impl_->bionic->Dlopen("/system/lib/libarmbat_compat.so", 2 /*RTLD_NOW*/);
+    if (compat_handle == 0) {
+        ARMBAT_LOG_WARN("Armbat", "API compatibility shim not loaded: %s",
+                        impl_->bionic->LastError().c_str());
+    }
+
     // Every archive's libraries go into this one directory. On a device it only
     // holds the application's own, so what the last archive left has to go: the
     // linker looks here first and would take its libcrypto.so for the platform's.
