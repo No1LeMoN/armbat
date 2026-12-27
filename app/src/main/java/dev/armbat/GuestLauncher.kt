@@ -366,6 +366,14 @@ class GuestLauncher(
         private fun createGuestDisplayContext(): Context? {
             // A token context is the platform's UI-context base; pinning the guest display on it
             // keeps the guest's adjustments and metrics.
+            // A Compose application gets the plain display: its dialogs must
+            // be hardware accelerated (see usesCompose).
+            val display = if (usesCompose(guestApkPath)) {
+                baseContext.getSystemService(DisplayManager::class.java)
+                    ?.getDisplay(Display.DEFAULT_DISPLAY) ?: guestDisplay
+            } else {
+                guestDisplay
+            }
             val tokenContext = guestToken?.let { token ->
                 runCatching {
                     val method = Context::class.java.getMethod(
@@ -373,11 +381,11 @@ class GuestLauncher(
                         IBinder::class.java,
                         Display::class.java,
                     )
-                    method.invoke(baseContext, token, guestDisplay) as Context
+                    method.invoke(baseContext, token, display) as Context
                 }.onFailure { ArmbatLog.w("Armbat", "guest token context: $it") }.getOrNull()
             }
             for (source in listOfNotNull(tokenContext, baseContext)) {
-                runCatching { source.createDisplayContext(guestDisplay) }
+                runCatching { source.createDisplayContext(display) }
                     .onSuccess { return it }
                     .onFailure { ArmbatLog.w("Armbat", "guest display context: $it") }
             }
@@ -698,8 +706,14 @@ class GuestLauncher(
             }.getOrNull()
         }
 
+        private val domainVerification: Any? by lazy {
+            guestDomainVerification(baseContext, guestPackage)
+        }
+
         override fun getSystemService(name: String): Any? = when (name) {
             LAYOUT_INFLATER_SERVICE -> guestInflater
+            android.content.Context.DOMAIN_VERIFICATION_SERVICE ->
+                domainVerification ?: super.getSystemService(name)
             // A Dialog takes its manager here and the platform casts it to
             // WindowManagerImpl inside Window.setWindowManager, so this answers
             // a real manager bound to this context, not a substitute.
@@ -1255,12 +1269,18 @@ class GuestLauncher(
          */
         override fun startActivity(intent: Intent) {
             if (startGuest(intent)) return
-            super.startActivity(intent)
+            super.startActivity(redirectOwnSettings(intent, guestPackage, packageNameOfHost))
         }
 
         override fun startActivity(intent: Intent, options: android.os.Bundle?) {
             if (startGuest(intent)) return
-            super.startActivity(intent, options)
+            super.startActivity(redirectOwnSettings(intent, guestPackage, packageNameOfHost), options)
+        }
+
+        private val packageNameOfHost: String get() = baseContext.packageName
+
+        override fun unregisterReceiver(receiver: BroadcastReceiver) {
+            super.unregisterReceiver(GuestReceiver.release(receiver))
         }
 
         /**
@@ -1282,7 +1302,7 @@ class GuestLauncher(
             val complete = receiver == null || Build.VERSION.SDK_INT < 33 ||
                 (flags and (RECEIVER_EXPORTED or RECEIVER_NOT_EXPORTED)) != 0
             return super.registerReceiver(
-                receiver, filter, broadcastPermission, scheduler,
+                receiver?.let { GuestReceiver.wrap(it, this) }, filter, broadcastPermission, scheduler,
                 if (complete) flags else flags or RECEIVER_EXPORTED,
             )
         }
@@ -2038,9 +2058,11 @@ class GuestLauncher(
                 return null
             }
             ArmbatLog.i(TAG, "guest startActivity leaves the container: $intent")
+            val outgoing =
+                redirectOwnSettings(intent, session?.prepared?.packageName, host.packageName)
             val activity = who as? Activity
             if (requestCode < 0 || activity == null) {
-                host.startActivity(intent, options)
+                host.startActivity(outgoing, options)
                 return null
             }
             val hostCode = allocateExternalRequestCode()
@@ -2050,7 +2072,7 @@ class GuestLauncher(
                 requestCode = requestCode,
             )
             try {
-                host.startActivityForResult(intent, hostCode, options)
+                host.startActivityForResult(outgoing, hostCode, options)
             } catch (error: RuntimeException) {
                 // The platform refused the start; no result will ever arrive.
                 externalRequests.remove(hostCode)
