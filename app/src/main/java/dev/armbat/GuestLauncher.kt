@@ -4034,6 +4034,12 @@ class GuestLauncher(
             else -> Activity::class.java.getDeclaredMethod(name)
         }
         method.isAccessible = true
+        // performPause/performStop/performDestroy announce these first.
+        when (name) {
+            "onPause" -> announce(activity, "dispatchActivityPrePaused")
+            "onStop" -> announce(activity, "dispatchActivityPreStopped")
+            "onDestroy" -> announce(activity, "dispatchActivityPreDestroyed")
+        }
         if (method.parameterCount > 0) {
             method.invoke(activity, argument)
         } else {
@@ -4048,6 +4054,34 @@ class GuestLauncher(
                 it.execPendingActions()
             }
         }
+        // ...and the other perform* methods announce these last. androidx moves
+        // an activity's Lifecycle on exactly these callbacks since Android 10,
+        // so without them a Compose screen never draws a frame.
+        when (name) {
+            "onCreate" -> announce(activity, "dispatchActivityPostCreated", argument, true)
+            "onStart" -> announce(activity, "dispatchActivityPostStarted")
+            "onResume" -> announce(activity, "dispatchActivityPostResumed")
+        }
+    }
+
+    /**
+     * Runs one of Activity's private lifecycle-callback dispatchers, which only
+     * the perform* wrappers call.
+     */
+    private fun announce(
+        activity: Activity,
+        name: String,
+        state: Any? = null,
+        takesState: Boolean = false,
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        runCatching {
+            val types: Array<Class<*>> =
+                if (takesState) arrayOf(android.os.Bundle::class.java) else emptyArray()
+            val method = Activity::class.java.getDeclaredMethod(name, *types)
+            method.isAccessible = true
+            if (takesState) method.invoke(activity, state) else method.invoke(activity)
+        }.onFailure { ArmbatLog.w(TAG, "lifecycle callback $name", it) }
     }
 
     /**
