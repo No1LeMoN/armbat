@@ -200,6 +200,20 @@ class GuestLauncher(
         }
 
         /**
+         * The plural lookup, which is what ServiceLoader asks. Without it an
+         * archive's META-INF/services entries are invisible, and kotlinx
+         * coroutines, for one, finds no Main dispatcher.
+         */
+        override fun findResources(name: String): java.util.Enumeration<URL> {
+            val own = super.findResources(name)?.toList().orEmpty()
+            val present = runCatching {
+                ZipFile(apkPath).use { it.getEntry(name) != null }
+            }.getOrDefault(false)
+            val archived = if (present) listOf(URL("jar:$archive!/$name")) else emptyList()
+            return java.util.Collections.enumeration(archived + own)
+        }
+
+        /**
          * The platform runs a library's JNI_OnLoad when System.loadLibrary
          * loads it, after the archive's Java code has set up the state the
          * entry reads. The stand-ins here are empty files, so the archive's own
