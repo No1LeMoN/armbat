@@ -4580,7 +4580,7 @@ class GuestLauncher(
                 ArmbatLog.i(TAG, "application: $className")
                 created
             }.getOrElse {
-                ArmbatLog.w(TAG, "application $className: $it")
+                ArmbatLog.w(TAG, "application $className failed", it)
                 Application()
             }
         }
@@ -4622,7 +4622,7 @@ class GuestLauncher(
             // (see above) without undoing it, so the failure is logged and the
             // archive keeps the Application the platform part of it built.
             runCatching { application.onCreate() }.onFailure {
-                ArmbatLog.w(TAG, "application onCreate ${application.javaClass.name}: $it")
+                ArmbatLog.w(TAG, "application onCreate ${application.javaClass.name} failed", it)
             }
             // onCreate is where an old archive installs its package manager
             // proxy; the platform around it needs that proxy to understand the
