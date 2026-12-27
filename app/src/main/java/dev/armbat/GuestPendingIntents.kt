@@ -80,7 +80,7 @@ object GuestPendingIntents {
         requestCode: Int,
         intent: Intent,
         flags: Int,
-    ): PendingIntent = PendingIntent.getActivity(
+    ): PendingIntent? = PendingIntent.getActivity(
         sender(context),
         requestCode,
         route(context, intent),
@@ -94,7 +94,7 @@ object GuestPendingIntents {
         intent: Intent,
         flags: Int,
         options: Bundle?,
-    ): PendingIntent = PendingIntent.getActivity(
+    ): PendingIntent? = PendingIntent.getActivity(
         sender(context),
         requestCode,
         route(context, intent),
@@ -108,7 +108,7 @@ object GuestPendingIntents {
         requestCode: Int,
         intents: Array<Intent>,
         flags: Int,
-    ): PendingIntent = PendingIntent.getActivities(
+    ): PendingIntent? = PendingIntent.getActivities(
         sender(context),
         requestCode,
         intents.map { route(context, it) }.toTypedArray(),
@@ -122,7 +122,7 @@ object GuestPendingIntents {
         intents: Array<Intent>,
         flags: Int,
         options: Bundle?,
-    ): PendingIntent = PendingIntent.getActivities(
+    ): PendingIntent? = PendingIntent.getActivities(
         sender(context),
         requestCode,
         intents.map { route(context, it) }.toTypedArray(),
@@ -136,7 +136,7 @@ object GuestPendingIntents {
         requestCode: Int,
         intent: Intent,
         flags: Int,
-    ): PendingIntent =
+    ): PendingIntent? =
         PendingIntent.getBroadcast(sender(context), requestCode, intent, legacy(flags))
 
     @JvmStatic
@@ -145,7 +145,7 @@ object GuestPendingIntents {
         requestCode: Int,
         intent: Intent,
         flags: Int,
-    ): PendingIntent =
+    ): PendingIntent? =
         PendingIntent.getService(sender(context), requestCode, intent, legacy(flags))
 
     @JvmStatic
@@ -154,7 +154,7 @@ object GuestPendingIntents {
         requestCode: Int,
         intent: Intent,
         flags: Int,
-    ): PendingIntent =
+    ): PendingIntent? =
         PendingIntent.getForegroundService(sender(context), requestCode, intent, legacy(flags))
 
     private fun sender(context: Context): Context = host ?: context
