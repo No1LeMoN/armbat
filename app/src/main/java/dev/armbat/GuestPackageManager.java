@@ -1596,4 +1596,144 @@ final class GuestPackageManager extends PackageManager {
         base.verifyPendingInstall(arg0, arg1);
     }
 
+    // API 33 added typed-flag overloads whose base versions only throw
+    // "not implemented in subclass". Applications built for new SDKs call
+    // them, so each one is answered by its int-flag counterpart above.
+
+    @Override
+    public PackageInfo getPackageInfo(String name, PackageInfoFlags flags) throws NameNotFoundException {
+        return getPackageInfo(name, (int) flags.getValue());
+    }
+
+    @Override
+    public PackageInfo getPackageInfo(android.content.pm.VersionedPackage target, PackageInfoFlags flags) throws NameNotFoundException {
+        return getPackageInfo(target.getPackageName(), (int) flags.getValue());
+    }
+
+    @Override
+    public int[] getPackageGids(String name, PackageInfoFlags flags) throws NameNotFoundException {
+        return getPackageGids(name, (int) flags.getValue());
+    }
+
+    @Override
+    public int getPackageUid(String name, PackageInfoFlags flags) throws NameNotFoundException {
+        return getPackageUid(name, (int) flags.getValue());
+    }
+
+    @Override
+    public ApplicationInfo getApplicationInfo(String name, ApplicationInfoFlags flags) throws NameNotFoundException {
+        return getApplicationInfo(name, (int) flags.getValue());
+    }
+
+    @Override
+    public android.content.pm.ActivityInfo getActivityInfo(android.content.ComponentName component, ComponentInfoFlags flags) throws NameNotFoundException {
+        return getActivityInfo(component, (int) flags.getValue());
+    }
+
+    @Override
+    public android.content.pm.ActivityInfo getReceiverInfo(android.content.ComponentName component, ComponentInfoFlags flags) throws NameNotFoundException {
+        return getReceiverInfo(component, (int) flags.getValue());
+    }
+
+    @Override
+    public android.content.pm.ServiceInfo getServiceInfo(android.content.ComponentName component, ComponentInfoFlags flags) throws NameNotFoundException {
+        return getServiceInfo(component, (int) flags.getValue());
+    }
+
+    @Override
+    public android.content.pm.ProviderInfo getProviderInfo(android.content.ComponentName component, ComponentInfoFlags flags) throws NameNotFoundException {
+        return getProviderInfo(component, (int) flags.getValue());
+    }
+
+    @Override
+    public java.util.List<PackageInfo> getInstalledPackages(PackageInfoFlags flags) {
+        return getInstalledPackages((int) flags.getValue());
+    }
+
+    @Override
+    public java.util.List<ApplicationInfo> getInstalledApplications(ApplicationInfoFlags flags) {
+        return getInstalledApplications((int) flags.getValue());
+    }
+
+    @Override
+    public java.util.List<PackageInfo> getPackagesHoldingPermissions(String[] permissions, PackageInfoFlags flags) {
+        return getPackagesHoldingPermissions(permissions, (int) flags.getValue());
+    }
+
+    @Override
+    public java.util.List<android.content.pm.SharedLibraryInfo> getSharedLibraries(PackageInfoFlags flags) {
+        return getSharedLibraries((int) flags.getValue());
+    }
+
+    @Override
+    public android.content.pm.ResolveInfo resolveActivity(android.content.Intent intent, ResolveInfoFlags flags) {
+        return resolveActivity(intent, (int) flags.getValue());
+    }
+
+    @Override
+    public android.content.pm.ResolveInfo resolveService(android.content.Intent intent, ResolveInfoFlags flags) {
+        return resolveService(intent, (int) flags.getValue());
+    }
+
+    @Override
+    public java.util.List<android.content.pm.ResolveInfo> queryIntentActivities(android.content.Intent intent, ResolveInfoFlags flags) {
+        return queryIntentActivities(intent, (int) flags.getValue());
+    }
+
+    @Override
+    public java.util.List<android.content.pm.ResolveInfo> queryBroadcastReceivers(android.content.Intent intent, ResolveInfoFlags flags) {
+        return queryBroadcastReceivers(intent, (int) flags.getValue());
+    }
+
+    @Override
+    public java.util.List<android.content.pm.ResolveInfo> queryIntentServices(android.content.Intent intent, ResolveInfoFlags flags) {
+        return queryIntentServices(intent, (int) flags.getValue());
+    }
+
+    @Override
+    public java.util.List<android.content.pm.ResolveInfo> queryIntentContentProviders(android.content.Intent intent, ResolveInfoFlags flags) {
+        return queryIntentContentProviders(intent, (int) flags.getValue());
+    }
+
+    @Override
+    public java.util.List<android.content.pm.ResolveInfo> queryIntentActivityOptions(android.content.ComponentName caller, java.util.List<android.content.Intent> specifics, android.content.Intent intent, ResolveInfoFlags flags) {
+        return queryIntentActivityOptions(caller,
+                specifics == null ? null : specifics.toArray(new android.content.Intent[0]),
+                intent, (int) flags.getValue());
+    }
+
+    @Override
+    public android.content.pm.ProviderInfo resolveContentProvider(String authority, ComponentInfoFlags flags) {
+        return resolveContentProvider(authority, (int) flags.getValue());
+    }
+
+    @Override
+    public java.util.List<android.content.pm.ProviderInfo> queryContentProviders(String process, int uid, ComponentInfoFlags flags) {
+        return queryContentProviders(process, uid, (int) flags.getValue());
+    }
+
+    @Override
+    public android.content.pm.InstallSourceInfo getInstallSourceInfo(String name) throws NameNotFoundException {
+        return base.getInstallSourceInfo(isArchivePackage(name) ? hostPackage : name);
+    }
+
+    @Override
+    public int getTargetSdkVersion(String name) throws NameNotFoundException {
+        return getApplicationInfo(name, 0).targetSdkVersion;
+    }
+
+    @Override
+    public boolean isPackageStopped(String name) throws NameNotFoundException {
+        return !isArchivePackage(name) && base.isPackageStopped(name);
+    }
+
+    @Override
+    public boolean isPackageSuspended(String name) throws NameNotFoundException {
+        return !isArchivePackage(name) && base.isPackageSuspended(name);
+    }
+
+    @Override
+    public boolean isPackageSuspended() {
+        return base.isPackageSuspended();
+    }
 }
