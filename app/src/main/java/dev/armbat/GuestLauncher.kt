@@ -3058,7 +3058,15 @@ class GuestLauncher(
         val baseManager = context.getSystemService(android.content.Context.WINDOW_SERVICE)
             as? WindowManager
             ?: host.windowManager
-        window.setWindowManager(baseManager, hostToken, host.packageName)
+        // Activity.attach also hands over the manifest's hardware acceleration.
+        // Dialogs and popups inherit it from this window; without it they draw
+        // in software and crash on the first hardware bitmap.
+        window.setWindowManager(
+            baseManager,
+            hostToken,
+            host.packageName,
+            archive.flags and ActivityInfo.FLAG_HARDWARE_ACCELERATED != 0,
+        )
         field(activity, "mWindowManager", window.windowManager)
         field(activity, "mWindow", window)
         window.callback = activity
