@@ -4682,6 +4682,11 @@ class GuestLauncher(
             // The unpacker a protector runs here needs a files directory the
             // platform's dex writer accepts (see GuestContext.unpacking); the
             // flag is on only for this call, so the guest's data stays shared.
+            if (android.Manifest.permission.REQUEST_INSTALL_PACKAGES in
+                declaredPermissions(prepared.apkPath)
+            ) {
+                GuestInstalls.present32BitDevice()
+            }
             context.unpacking = true
             GuestNatives.unpackRoot = context.unpackDirectory.absolutePath
             GuestNatives.beginAttach()
@@ -4695,6 +4700,7 @@ class GuestLauncher(
             // from inside its own onCreate as well, so publish it before that call.
             context.guestApplication = application
             GuestRelayReceiver.application = application
+            GuestInstalls.host = java.lang.ref.WeakReference(host)
             GuestActivityThread.bind(application)
             // The dex a protector unpacks in attachBaseContext is what the
             // activity is then resolved from; onCreate may fail after that

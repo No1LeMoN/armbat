@@ -494,6 +494,12 @@ final class GuestPackageManager extends PackageManager {
 
     @Override
     public boolean canRequestPackageInstalls() {
+        // An installer is answered by the container's own prompt at commit, so
+        // the system's permission is not a condition for it to start.
+        if (requestedPermissions != null && java.util.Arrays.asList(requestedPermissions)
+                .contains(android.Manifest.permission.REQUEST_INSTALL_PACKAGES)) {
+            return true;
+        }
         return base.canRequestPackageInstalls();
     }
 

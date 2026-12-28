@@ -55,7 +55,10 @@ internal fun guestDomainVerification(context: Context, guestPackage: String): An
     field.isAccessible = true
     val service = field.get(real)
     val api = field.type
-    val proxy = renaming(api, service, guestPackage, context.packageName, ::listPlayDomains)
+    val proxy = renaming(api, service, guestPackage, context.packageName) { _, _, result ->
+        listPlayDomains(result)
+        result
+    }
     val constructor = real.javaClass.getDeclaredConstructor(Context::class.java, api)
     constructor.isAccessible = true
     constructor.newInstance(context, proxy)
@@ -70,7 +73,7 @@ private fun renaming(
     service: Any?,
     guestPackage: String,
     hostPackage: String,
-    answered: (Any?) -> Unit = {},
+    answered: (String, Array<Any?>, Any?) -> Any? = { _, _, result -> result },
 ): Any {
     val handler = InvocationHandler { _, method, args ->
         val renamed: Array<Any?> = (args ?: emptyArray()).map { arg ->
@@ -78,7 +81,7 @@ private fun renaming(
             if (arg == guestPackage) hostPackage else arg
         }.toTypedArray()
         try {
-            method.invoke(service, *renamed).also(answered)
+            answered(method.name, renamed, method.invoke(service, *renamed))
         } catch (error: InvocationTargetException) {
             throw error.targetException
         }
@@ -106,7 +109,13 @@ internal fun guestPackageInstaller(
         .apply { isAccessible = true }
         .get(real)
     val field = PackageInstaller::class.java.getDeclaredField("mInstaller")
-    val proxy = renaming(field.type, value("mInstaller"), guestPackage, hostPackage)
+    val proxy = renaming(field.type, value("mInstaller"), guestPackage, hostPackage) { name, args, result ->
+        if (name == "openSession" && result != null) {
+            GuestInstalls.session(result, args[0] as Int)
+        } else {
+            result
+        }
+    }
     val constructor = PackageInstaller::class.java.declaredConstructors
         .first { it.parameterTypes.size == 4 }
     constructor.isAccessible = true
