@@ -10,6 +10,7 @@ import android.content.ServiceConnection
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import java.lang.reflect.Proxy
 
 /**
  * The services an archive declares, hosted in this process.
@@ -242,7 +243,23 @@ class GuestServices(
         method.isAccessible = true
         method.invoke(service, context)
         field(service, "mClassName", name)
+        // startForeground() reports to the activity manager, which never
+        // started this service and so never handed it one.
+        runCatching { field(service, "mActivityManager", silentActivityManager()) }
+            .onFailure { ArmbatLog.w(TAG, "guest service $name has no activity manager: $it") }
         application()?.let { field(service, "mApplication", it) }
+    }
+
+    /** An IActivityManager that accepts every report and does nothing. */
+    private fun silentActivityManager(): Any {
+        val api = Class.forName("android.app.IActivityManager")
+        return Proxy.newProxyInstance(api.classLoader, arrayOf(api)) { _, method, _ ->
+            when (method.returnType) {
+                Boolean::class.javaPrimitiveType -> false
+                Int::class.javaPrimitiveType -> 0
+                else -> null
+            }
+        }
     }
 
     private fun field(target: Any, name: String, value: Any?) {

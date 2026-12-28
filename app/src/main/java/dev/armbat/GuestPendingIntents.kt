@@ -137,7 +137,22 @@ object GuestPendingIntents {
         intent: Intent,
         flags: Int,
     ): PendingIntent? =
-        PendingIntent.getBroadcast(sender(context), requestCode, intent, legacy(flags))
+        PendingIntent.getBroadcast(sender(context), requestCode, relay(context, intent), legacy(flags))
+
+    /** Sends an install report for the guest's own receiver through [GuestRelayReceiver]. */
+    private fun relay(context: Context, intent: Intent): Intent {
+        val guest = context.packageName
+        val component = intent.component
+        if (guest == CONTAINER_PACKAGE || component?.packageName != guest ||
+            intent.action?.contains("INSTALL") != true
+        ) {
+            return intent
+        }
+        return Intent(intent)
+            .setClassName(CONTAINER_PACKAGE, GuestRelayReceiver::class.java.name)
+            .setPackage(CONTAINER_PACKAGE)
+            .putExtra(GuestRelayReceiver.TARGET, component.className)
+    }
 
     @JvmStatic
     fun getService(

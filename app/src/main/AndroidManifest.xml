@@ -236,5 +236,11 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="application execution runtime" />
         </service>
+
+        <!-- Install status reports for a guest application's own receiver. -->
+        <receiver
+            android:name=".GuestRelayReceiver"
+            android:exported="false"
+            android:process=":guest" />
     </application>
 </manifest>

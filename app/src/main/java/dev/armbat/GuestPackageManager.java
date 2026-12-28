@@ -1065,7 +1065,11 @@ final class GuestPackageManager extends PackageManager {
 
     @Override
     public android.content.pm.PackageInstaller getPackageInstaller() {
-        return base.getPackageInstaller();
+        if (archive == null) {
+            return base.getPackageInstaller();
+        }
+        return GuestAppCompatKt.guestPackageInstaller(
+                base.getPackageInstaller(), archive.packageName, hostPackage);
     }
 
     @Override

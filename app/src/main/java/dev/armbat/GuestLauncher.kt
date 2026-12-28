@@ -4694,6 +4694,7 @@ class GuestLauncher(
             // The platform answers getApplicationContext() with the Application
             // from inside its own onCreate as well, so publish it before that call.
             context.guestApplication = application
+            GuestRelayReceiver.application = application
             GuestActivityThread.bind(application)
             // The dex a protector unpacks in attachBaseContext is what the
             // activity is then resolved from; onCreate may fail after that
