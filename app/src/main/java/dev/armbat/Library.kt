@@ -303,7 +303,7 @@ class Library(private val context: Context) {
         val armV6 = mutableListOf<String>()
         val arm64 = mutableListOf<String>()
         runCatching {
-            ZipFile(path).use { zip ->
+            for (archive in ApkBundle.libraryArchives(path)) ZipFile(archive).use { zip ->
                 for (entry in zip.entries()) {
                     val name = entry.name
                     if (!name.startsWith("lib/") || !name.endsWith(".so")) continue

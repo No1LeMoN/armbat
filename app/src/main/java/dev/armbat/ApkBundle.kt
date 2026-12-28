@@ -11,27 +11,31 @@ import java.util.zip.ZipOutputStream
 /**
  * An application delivered as several APKs (APKS, APKM, XAPK).
  *
- * The container runs one archive, so code, libraries and assets of every split
- * are merged into the base. Resource tables cannot be merged that simply; the
- * splits that carry one are kept whole and added to the asset path, which is
- * how an installed application sees them. They live in a directory next to the
- * merged archive, together with the untouched base: rewriting a zip loses its
- * signature, and certificate questions have to be answered from the original.
+ * The usual splits carry only libraries or resources. Those are installed as a
+ * device would: the base stays byte for byte what was delivered, and the splits
+ * lie beside it, where the native loader and the asset path pick them up. A
+ * split with code or assets of its own cannot be read that way yet, so such a
+ * bundle is merged into one archive, and the untouched base is kept to answer
+ * certificate questions.
  */
 object ApkBundle {
     private const val SIGNED_BASE = "original.apk"
-    private const val SPLIT_PREFIX = "res-"
+    private const val SPLIT_PREFIX = "split-"
     private const val TABLE = "resources.arsc"
     private val DEX = Regex("classes([0-9]*)\\.dex")
 
     fun sidecar(apk: String): File = File(apk.removeSuffix(".apk") + ".splits")
 
+    private fun splits(apk: String, kind: String): List<String> =
+        sidecar(apk).listFiles { file ->
+            file.name.startsWith(SPLIT_PREFIX) && kind in file.name
+        }?.map { it.absolutePath }?.sorted().orEmpty()
+
     /** The splits whose resources belong to [apk]. */
-    fun resourceSplits(apk: String): List<String> =
-        sidecar(apk).listFiles { file -> file.name.startsWith(SPLIT_PREFIX) }
-            ?.map { it.absolutePath }
-            ?.sorted()
-            .orEmpty()
+    fun resourceSplits(apk: String): List<String> = splits(apk, "-res")
+
+    /** [apk] and the splits that carry native libraries for it. */
+    fun libraryArchives(apk: String): List<String> = listOf(apk) + splits(apk, "-lib")
 
     /** The file [apk]'s certificates are read from. */
     @JvmStatic
@@ -40,7 +44,7 @@ object ApkBundle {
 
     @JvmStatic
     fun splitPaths(apk: String): Array<String>? =
-        resourceSplits(apk).takeIf { it.isNotEmpty() }?.toTypedArray()
+        splits(apk, "").takeIf { it.isNotEmpty() }?.toTypedArray()
 
     /** A zip that holds APKs and is not one itself. */
     fun isBundle(file: File): Boolean = runCatching {
@@ -109,7 +113,12 @@ object ApkBundle {
             return
         }
 
-        var tables = 0
+        if (splits.all(::isPlain)) {
+            keep(splits, side)
+            move(base, target)
+            return
+        }
+
         ZipOutputStream(target.outputStream().buffered(1 shl 16)).use { out ->
             out.setLevel(Deflater.BEST_SPEED)
             val written = HashSet<String>()
@@ -145,12 +154,29 @@ object ApkBundle {
                 }
             }
         }
-        for (split in splits) {
-            if (ZipFile(split).use { it.getEntry(TABLE) != null }) {
-                move(split, File(side, "$SPLIT_PREFIX${tables++}.apk"))
-            }
-        }
+        // The merged archive already holds the libraries.
+        keep(splits.filter { hasTable(it) }, side, libraries = false)
         move(base, File(side, SIGNED_BASE))
+    }
+
+    /** Whether a split holds nothing but libraries and resources. */
+    private fun isPlain(split: File): Boolean = ZipFile(split).use { zip ->
+        zip.entries().asSequence().map { it.name }.all { name ->
+            name == ApkManifest.FILE || name == TABLE || name == "stamp-cert-sha256" ||
+                name.startsWith("res/") || name.startsWith("lib/") || name.startsWith("META-INF/")
+        }
+    }
+
+    private fun hasTable(split: File): Boolean = ZipFile(split).use { it.getEntry(TABLE) != null }
+
+    /** Moves [splits] beside the archive, named by what each one carries. */
+    private fun keep(splits: List<File>, side: File, libraries: Boolean = true) {
+        splits.forEachIndexed { index, split ->
+            val native = libraries &&
+                ZipFile(split).use { zip -> zip.entries().asSequence().any { it.name.startsWith("lib/") } }
+            val kind = (if (native) "-lib" else "") + (if (hasTable(split)) "-res" else "")
+            move(split, File(side, "$SPLIT_PREFIX$index$kind.apk"))
+        }
     }
 
     private fun isPart(entry: ZipEntry): Boolean =

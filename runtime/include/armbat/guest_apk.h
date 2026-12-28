@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -103,6 +104,13 @@ private:
     bool ExtractEntry(const Entry& entry, const std::string& name,
                       std::vector<std::uint8_t>* out, std::string* error) const;
 
+    // Splits installed beside the archive that carry native libraries, in
+    // <name>.splits/ as the launcher lays them out.
+    void OpenSplits();
+    // This archive or the split that holds the entry.
+    const GuestApk& Owner(const std::string& name) const;
+
+    std::vector<std::unique_ptr<GuestApk>> splits_;
     std::string path_;
     std::string abi_directory_;
     int fd_ = -1;

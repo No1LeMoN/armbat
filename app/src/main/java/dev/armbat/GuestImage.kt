@@ -177,7 +177,7 @@ object GuestImage {
         var es1 = false
         var es2 = false
         runCatching {
-            ZipFile(path).use { zip ->
+            for (archive in ApkBundle.libraryArchives(path)) ZipFile(archive).use { zip ->
                 for (entry in zip.entries()) {
                     if (!entry.name.startsWith("lib/") || !entry.name.endsWith(".so")) continue
                     val abi = entry.name.split('/').getOrNull(1)

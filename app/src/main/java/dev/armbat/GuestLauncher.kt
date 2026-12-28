@@ -4522,7 +4522,7 @@ class GuestLauncher(
         // the other case: this process's core is the architecture it was built
         // for, so the images are copied out and run on the platform's linker.
         val byAbi = LinkedHashMap<String, MutableList<String>>()
-        ZipFile(apkPath).use { zip ->
+        for (archive in ApkBundle.libraryArchives(apkPath)) ZipFile(archive).use { zip ->
             val entries = zip.entries()
             while (entries.hasMoreElements()) {
                 val entry = entries.nextElement().name
@@ -4594,7 +4594,7 @@ class GuestLauncher(
         val directory = File(host.codeCacheDir, "native-host/${File(apkPath).nameWithoutExtension}")
         directory.deleteRecursively()
         directory.mkdirs()
-        ZipFile(apkPath).use { zip ->
+        for (archive in ApkBundle.libraryArchives(apkPath)) ZipFile(archive).use { zip ->
             for (name in names) {
                 val entry = zip.getEntry("$ARM64_ABI$name") ?: continue
                 zip.getInputStream(entry).use { input ->

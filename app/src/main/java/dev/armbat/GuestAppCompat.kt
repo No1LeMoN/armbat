@@ -20,11 +20,13 @@ import java.util.zip.ZipFile
  * (ViewRootImpl never accelerates a window that has a translator).
  */
 internal fun usesCompose(apkPath: String): Boolean = runCatching {
-    ZipFile(apkPath).use { apk ->
-        listOf(
-            "lib/armeabi-v7a/libandroidx.graphics.path.so",
-            "META-INF/androidx.compose.ui_ui.version",
-        ).any { apk.getEntry(it) != null }
+    ApkBundle.libraryArchives(apkPath).any { archive ->
+        ZipFile(archive).use { apk ->
+            listOf(
+                "lib/armeabi-v7a/libandroidx.graphics.path.so",
+                "META-INF/androidx.compose.ui_ui.version",
+            ).any { apk.getEntry(it) != null }
+        }
     }
 }.getOrDefault(false)
 

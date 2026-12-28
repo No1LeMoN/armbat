@@ -10,6 +10,7 @@
 #include <set>
 #include <string>
 
+#include <dirent.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -171,6 +172,7 @@ bool GuestApk::Open(const std::string& path, std::string* error) {
     abi_directory_.clear();
     entries_.clear();
     index_.clear();
+    splits_.clear();
     if (fd_ >= 0) {
         ::close(fd_);
         fd_ = -1;
@@ -270,17 +272,62 @@ bool GuestApk::Open(const std::string& path, std::string* error) {
     // when the archive has one, armeabi otherwise. It never mixes them, and an
     // archive that carries an empty armeabi-v7a directory is an archive without
     // v7a libraries.
+    OpenSplits();
     for (const char* candidate : {"lib/armeabi-v7a/", "lib/armeabi/"}) {
         const std::size_t length = std::strlen(candidate);
-        const bool found = std::any_of(entries_.begin(), entries_.end(), [&](const Entry& entry) {
-            return entry.name.compare(0, length, candidate) == 0 && EndsWith(entry.name, ".so");
-        });
+        const auto holds = [&](const std::vector<Entry>& entries) {
+            return std::any_of(entries.begin(), entries.end(), [&](const Entry& entry) {
+                return entry.name.compare(0, length, candidate) == 0 && EndsWith(entry.name, ".so");
+            });
+        };
+        const bool found = holds(entries_) ||
+                           std::any_of(splits_.begin(), splits_.end(), [&](const auto& split) {
+                               return holds(split->entries_);
+                           });
         if (found) {
             abi_directory_ = candidate;
             break;
         }
     }
     return true;
+}
+
+void GuestApk::OpenSplits() {
+    if (!EndsWith(path_, ".apk")) {
+        return;
+    }
+    const std::string directory = path_.substr(0, path_.size() - 4) + ".splits";
+    DIR* handle = ::opendir(directory.c_str());
+    if (handle == nullptr) {
+        return;
+    }
+    std::vector<std::string> names;
+    while (const dirent* item = ::readdir(handle)) {
+        const std::string name = item->d_name;
+        if (name.rfind("split-", 0) == 0 && name.find("-lib") != std::string::npos) {
+            names.push_back(name);
+        }
+    }
+    ::closedir(handle);
+    std::sort(names.begin(), names.end());
+    for (const std::string& name : names) {
+        auto split = std::make_unique<GuestApk>();
+        std::string error;
+        if (split->Open(directory + "/" + name, &error)) {
+            splits_.push_back(std::move(split));
+        }
+    }
+}
+
+const GuestApk& GuestApk::Owner(const std::string& name) const {
+    if (Find(name) == nullptr) {
+        for (const auto& split : splits_) {
+            if (split->Find(name) != nullptr) {
+                return *split;
+            }
+        }
+    }
+    return *this;
 }
 
 const GuestApk::Entry* GuestApk::Find(const std::string& name) const {
@@ -293,14 +340,20 @@ std::vector<std::string> GuestApk::NativeLibraries() const {
     if (abi_directory_.empty()) {
         return names;
     }
-    for (const Entry& entry : entries_) {
-        if (entry.name.rfind(abi_directory_, 0) != 0) {
-            continue;
+    const auto collect = [&](const std::vector<Entry>& entries) {
+        for (const Entry& entry : entries) {
+            if (entry.name.rfind(abi_directory_, 0) != 0 || !EndsWith(entry.name, ".so")) {
+                continue;
+            }
+            const std::string name = entry.name.substr(abi_directory_.size());
+            if (std::find(names.begin(), names.end(), name) == names.end()) {
+                names.push_back(name);
+            }
         }
-        if (!EndsWith(entry.name, ".so")) {
-            continue;
-        }
-        names.push_back(entry.name.substr(abi_directory_.size()));
+    };
+    collect(entries_);
+    for (const auto& split : splits_) {
+        collect(split->entries_);
     }
     return names;
 }
@@ -425,7 +478,7 @@ bool GuestApk::ExtractNativeLibraries(const std::string& directory,
     for (const std::string& library : NativeLibraries()) {
         const std::string entry_name = LibraryEntryName(*this, library);
         std::vector<std::uint8_t> image;
-        if (!Read(entry_name, &image, error)) {
+        if (!Owner(entry_name).Read(entry_name, &image, error)) {
             return false;
         }
         ExtractedNative extracted;
@@ -438,7 +491,7 @@ bool GuestApk::ExtractNativeLibraries(const std::string& directory,
             }
             extracted.needed = std::move(identity.needed);
         }
-        if (!Extract(entry_name, directory + "/" + library, error)) {
+        if (!Owner(entry_name).Extract(entry_name, directory + "/" + library, error)) {
             return false;
         }
         if (libraries != nullptr) {
