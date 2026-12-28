@@ -37,6 +37,8 @@ final class GuestApplicationInfo {
         info.storageUuid = installed.storageUuid;
         info.sourceDir = archivePath;
         info.publicSourceDir = archivePath;
+        info.splitSourceDirs = ApkBundle.splitPaths(archivePath);
+        info.splitPublicSourceDirs = ApkBundle.splitPaths(archivePath);
         // The directory a device installs an application's libraries into,
         // not the container's own: the runtime answers that path from the
         // directory the archive's libraries were unpacked into.

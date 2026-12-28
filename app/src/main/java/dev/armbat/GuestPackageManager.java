@@ -137,6 +137,8 @@ final class GuestPackageManager extends PackageManager {
             copy.theme = archive.theme;
             copy.sourceDir = archivePath;
             copy.publicSourceDir = archivePath;
+            copy.splitSourceDirs = ApkBundle.splitPaths(archivePath);
+            copy.splitPublicSourceDirs = ApkBundle.splitPaths(archivePath);
             if (nativeLibraryDir != null) {
                 copy.nativeLibraryDir = nativeLibraryDir;
             }
@@ -359,7 +361,21 @@ final class GuestPackageManager extends PackageManager {
             // through guest-controlled code; parsing the archive is local.
             PackageInfo archived = null;
             try {
-                archived = base.getPackageArchiveInfo(archivePath, flags);
+                String signed = ApkBundle.signedArchive(archivePath);
+                int signing = PackageManager.GET_SIGNATURES
+                        | PackageManager.GET_SIGNING_CERTIFICATES;
+                if (signed.equals(archivePath) || (flags & signing) == 0) {
+                    archived = base.getPackageArchiveInfo(archivePath, flags);
+                } else {
+                    // A merged bundle describes itself; its untouched base
+                    // carries the certificates.
+                    archived = base.getPackageArchiveInfo(archivePath, flags & ~signing);
+                    PackageInfo original = base.getPackageArchiveInfo(signed, flags & signing);
+                    if (archived != null && original != null) {
+                        archived.signatures = original.signatures;
+                        archived.signingInfo = original.signingInfo;
+                    }
+                }
             } catch (RuntimeException ignored) {
                 // An archive the platform cannot parse is answered without it.
             }
@@ -688,8 +704,8 @@ final class GuestPackageManager extends PackageManager {
         }
         try {
             @SuppressWarnings("deprecation")
-            PackageInfo archived = base.getPackageArchiveInfo(archivePath,
-                    PackageManager.GET_SIGNATURES);
+            PackageInfo archived = base.getPackageArchiveInfo(
+                    ApkBundle.signedArchive(archivePath), PackageManager.GET_SIGNATURES);
             if (archived != null && archived.signatures != null) {
                 archiveSignatureCache = archived.signatures;
                 return archiveSignatureCache;
@@ -713,7 +729,8 @@ final class GuestPackageManager extends PackageManager {
     private android.content.pm.Signature[] v1Signatures() {
         java.util.LinkedHashSet<android.content.pm.Signature> found =
                 new java.util.LinkedHashSet<>();
-        try (java.util.zip.ZipFile zip = new java.util.zip.ZipFile(archivePath)) {
+        try (java.util.zip.ZipFile zip =
+                     new java.util.zip.ZipFile(ApkBundle.signedArchive(archivePath))) {
             java.security.cert.CertificateFactory factory =
                     java.security.cert.CertificateFactory.getInstance("X.509");
             java.util.Enumeration<? extends java.util.zip.ZipEntry> entries = zip.entries();

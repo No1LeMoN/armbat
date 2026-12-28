@@ -56,6 +56,9 @@ object ApkResources {
         if (cookie == 0) {
             return@runCatching null
         }
+        for (split in ApkBundle.resourceSplits(path)) {
+            addAssetPath.invoke(assets, split)
+        }
         // The archive is told how big its screen is, and it answers from these
         // metrics: an engine there reads the display size to map a touch into
         // its own canvas and to lay its menus out in dp. The panel's metrics

@@ -72,6 +72,28 @@ internal object ApkManifest {
         val icon: Int,
     )
 
+    /** The split a manifest describes, or null for a base APK. */
+    fun splitName(manifest: ByteArray): String? {
+        val bin = Bin(manifest)
+        require(bin.u16(0) == CHUNK_XML)
+        var strings: List<String>? = null
+        var offset = 8
+        while (offset + 8 <= bin.size) {
+            val type = bin.u16(offset)
+            val header = bin.u16(offset + 2)
+            val size = bin.u32(offset + 4)
+            require(header >= 8 && size >= header && offset + size <= bin.size)
+            if (type == CHUNK_STRING_POOL) {
+                strings = readStrings(bin, offset)
+            } else if (type == CHUNK_START_ELEMENT) {
+                val pool = strings ?: break
+                return readAttributes(bin, offset, header, pool)["split"]?.text
+            }
+            offset += size
+        }
+        error("manifest without elements")
+    }
+
     /** The entry point declared by [manifest], or null when it declares none. */
     fun launcherActivity(manifest: ByteArray): String? =
         runCatching { components(Bin(manifest), null, false)?.let(::chooseLauncher) }.getOrNull()

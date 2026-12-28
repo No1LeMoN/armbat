@@ -67,6 +67,7 @@ class Library(private val context: Context) {
 
     fun delete(app: ApkInfo) {
         File(app.path).delete()
+        ApkBundle.sidecar(app.path).deleteRecursively()
         app.iconPath?.let { File(it).delete() }
     }
 
@@ -98,14 +99,40 @@ class Library(private val context: Context) {
             return Import.Unreadable
         }
 
+        // A bundle of split APKs is merged into the one archive the library keeps.
+        val side = ApkBundle.sidecar(incoming.absolutePath)
+        side.deleteRecursively()
+        val bundle = File(context.filesDir, "import.bundle")
+        val work = File(context.filesDir, "import.parts")
+        bundle.delete()
+        var expansions = emptyList<String>()
+        if (ApkBundle.isBundle(incoming)) {
+            val merged = runCatching {
+                check(incoming.renameTo(bundle))
+                work.deleteRecursively()
+                check(work.mkdirs())
+                expansions = ApkBundle.expansions(bundle)
+                ApkBundle.merge(bundle, incoming, work)
+            }.onFailure { ArmbatLog.w("Armbat", "bundle import", it) }.isSuccess
+            work.deleteRecursively()
+            if (!merged) {
+                bundle.delete()
+                discard(incoming)
+                return Import.Unreadable
+            }
+        }
+
         val parsed = inspect(incoming.absolutePath) ?: run {
+            bundle.delete()
+            side.deleteRecursively()
             incoming.delete()
             return Import.Unreadable
         }
 
         val existing = scan().filter { it.packageName == parsed.packageName }
         if (existing.any { it.version == parsed.version }) {
-            incoming.delete()
+            bundle.delete()
+            discard(incoming)
             return Import.Duplicate(parsed)
         }
 
@@ -119,23 +146,44 @@ class Library(private val context: Context) {
             target.delete()
         }
         val written = runCatching {
+            val targetSide = ApkBundle.sidecar(target.absolutePath)
+            targetSide.deleteRecursively()
+            if (side.isDirectory && !side.renameTo(targetSide)) {
+                check(side.copyRecursively(targetSide, overwrite = true))
+                side.deleteRecursively()
+            }
             if (!incoming.renameTo(target)) {
                 incoming.copyTo(target, overwrite = true)
                 incoming.delete()
             }
         }.isSuccess
         if (!written) {
-            incoming.delete()
+            bundle.delete()
+            discard(incoming)
+            ApkBundle.sidecar(target.absolutePath).deleteRecursively()
             return Import.Unreadable
         }
         // The data and obb folders exist before the game is ever started, so a
         // downloaded cache can be put in place by hand.
         GuestStorage.ensure(parsed.packageName)
+        for (entry in expansions) {
+            runCatching {
+                val directory = GuestStorage.obbDir(parsed.packageName)
+                directory.mkdirs()
+                ApkBundle.extract(bundle, entry, File(directory, File(entry).name))
+            }.onFailure { ArmbatLog.w("Armbat", "bundle expansion $entry", it) }
+        }
+        bundle.delete()
         // The first launch would otherwise spend seconds rewriting the dex.
         // Build the same cache now, while the user is still looking at the
         // library, and let a launch that happens sooner wait on its lock.
         prewarm(target, parsed.packageName, parsed.targetSdk)
         return inspect(target.absolutePath)?.let { Import.Added(it) } ?: Import.Unreadable
+    }
+
+    private fun discard(apk: File) {
+        apk.delete()
+        ApkBundle.sidecar(apk.absolutePath).deleteRecursively()
     }
 
     private fun prewarm(apk: File, packageName: String, targetSdk: Int) {
