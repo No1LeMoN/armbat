@@ -3,6 +3,7 @@ package dev.armbat
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.verify.domain.DomainVerificationUserState
 import android.net.Uri
 import java.lang.reflect.InvocationHandler
 import java.lang.reflect.InvocationTargetException
@@ -58,7 +59,7 @@ internal fun guestDomainVerification(context: Context, guestPackage: String): An
             .map { if (it == guestPackage) context.packageName else it }
             .toTypedArray()
         try {
-            method.invoke(service, *renamed)
+            method.invoke(service, *renamed).also { listPlayDomains(it) }
         } catch (error: InvocationTargetException) {
             throw error.targetException
         }
@@ -68,6 +69,20 @@ internal fun guestDomainVerification(context: Context, guestPackage: String): An
     constructor.isAccessible = true
     constructor.newInstance(context, proxy)
 }.onFailure { ArmbatLog.w("Armbat", "guest domain verification: $it") }.getOrNull()
+
+/**
+ * The container declares no web domains, so the state comes back with an empty
+ * map, where an installed application would find its own domains listed. Aurora
+ * takes the first entry for each of these without looking.
+ */
+private fun listPlayDomains(result: Any?) {
+    val state = result as? DomainVerificationUserState ?: return
+    runCatching {
+        listOf("play.google.com", "market.android.com").forEach {
+            state.hostToStateMap.putIfAbsent(it, DomainVerificationUserState.DOMAIN_STATE_NONE)
+        }
+    }.onFailure { ArmbatLog.w("Armbat", "guest domain list: $it") }
+}
 
 /**
  * A guest's receiver as the platform sees it.

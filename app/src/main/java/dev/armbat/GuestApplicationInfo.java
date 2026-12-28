@@ -29,6 +29,9 @@ final class GuestApplicationInfo {
         info.flags = (info.flags & ~ApplicationInfo.FLAG_DEBUGGABLE)
                 | (installed.flags & ApplicationInfo.FLAG_INSTALLED);
         info.uid = installed.uid;
+        // On a device the main process carries this name. WorkManager runs
+        // work in-process only when it matches the process it is really in.
+        info.processName = android.app.Application.getProcessName();
         info.dataDir = dataDir;
         info.deviceProtectedDataDir = dataDir;
         info.storageUuid = installed.storageUuid;
