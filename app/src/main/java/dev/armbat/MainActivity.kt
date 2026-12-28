@@ -961,9 +961,20 @@ class MainActivity : ComponentActivity() {
             ActivityResultContracts.OpenMultipleDocuments(),
         ) { uris -> importData(uris) }
 
-        val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri == null) return@rememberLauncherForActivityResult
-            scope.launch { importArchive(uri) }
+        // Several files may be the pieces of one split application.
+        val picker = rememberLauncherForActivityResult(
+            ActivityResultContracts.OpenMultipleDocuments(),
+        ) { uris ->
+            if (uris.isEmpty()) return@rememberLauncherForActivityResult
+            scope.launch {
+                if (!requireStorage()) return@launch
+                busy = true
+                val files = withContext(Dispatchers.IO) { library.join(uris) }
+                busy = false
+                for (file in files) {
+                    importArchive(file)
+                }
+            }
         }
 
         val soundPicker = rememberLauncherForActivityResult(

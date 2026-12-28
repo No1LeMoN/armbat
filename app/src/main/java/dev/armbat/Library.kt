@@ -181,6 +181,33 @@ class Library(private val context: Context) {
         return inspect(target.absolutePath)?.let { Import.Added(it) } ?: Import.Unreadable
     }
 
+    /**
+     * The files to import for a selection of [uris]: one bundle when they are
+     * the pieces of a split application, otherwise the selection itself.
+     */
+    fun join(uris: List<Uri>): List<Uri> {
+        if (uris.size < 2) {
+            return uris
+        }
+        val directory = File(context.filesDir, "picked")
+        val bundle = File(context.filesDir, "picked.apks")
+        directory.deleteRecursively()
+        bundle.delete()
+        val joined = runCatching {
+            check(directory.mkdirs())
+            val parts = uris.mapIndexed { index, uri ->
+                File(directory, "part-$index.apk").also { part ->
+                    checkNotNull(context.contentResolver.openInputStream(uri)).use { input ->
+                        part.outputStream().use { output -> input.copyTo(output, 1 shl 16) }
+                    }
+                }
+            }
+            ApkBundle.join(parts, bundle)
+        }.onFailure { ArmbatLog.w("Armbat", "joining picked files", it) }.getOrDefault(false)
+        directory.deleteRecursively()
+        return if (joined) listOf(Uri.fromFile(bundle)) else uris
+    }
+
     private fun discard(apk: File) {
         apk.delete()
         ApkBundle.sidecar(apk.absolutePath).deleteRecursively()

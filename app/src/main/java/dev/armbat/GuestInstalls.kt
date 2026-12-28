@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.IntentSender
 import android.content.pm.PackageInstaller
 import android.net.Uri
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
@@ -36,28 +35,6 @@ object GuestInstalls {
     /** The activity hosting the guest; dialogs are drawn over it. */
     @Volatile
     var host: WeakReference<Activity>? = null
-
-    /**
-     * Makes an installer see a 32-bit phone. Stores choose what to download
-     * from these fields, and the library runs 32-bit code.
-     */
-    fun present32BitDevice() {
-        val abis32 = arrayOf("armeabi-v7a", "armeabi")
-        val values = listOf(
-            "SUPPORTED_ABIS" to abis32.clone(),
-            "SUPPORTED_32_BIT_ABIS" to abis32.clone(),
-            "SUPPORTED_64_BIT_ABIS" to emptyArray<String>(),
-            "CPU_ABI" to abis32[0],
-            "CPU_ABI2" to abis32[1],
-        )
-        for ((name, value) in values) {
-            runCatching {
-                val field = Build::class.java.getDeclaredField(name)
-                field.isAccessible = true
-                field.set(null, value)
-            }.onFailure { ArmbatLog.w(TAG, "guest abi $name: $it") }
-        }
-    }
 
     /** The IPackageInstallerSession [real], with commit answered by the container. */
     fun session(real: Any, sessionId: Int): Any {

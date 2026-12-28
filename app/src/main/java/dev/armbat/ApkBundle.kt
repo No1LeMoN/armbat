@@ -49,6 +49,26 @@ object ApkBundle {
         }
     }.getOrDefault(false)
 
+    /**
+     * Packs [parts] into [target] when they are one base APK and its splits,
+     * picked as separate files. False when they are anything else.
+     */
+    fun join(parts: List<File>, target: File): Boolean {
+        val bases = parts.count { part ->
+            runCatching { splitName(part) == null }.getOrElse { return false }
+        }
+        if (parts.size < 2 || bases != 1) return false
+        ZipOutputStream(target.outputStream().buffered(1 shl 16)).use { out ->
+            out.setLevel(Deflater.NO_COMPRESSION)
+            for (part in parts) {
+                out.putNextEntry(ZipEntry(part.name))
+                part.inputStream().use { it.copyTo(out, 1 shl 16) }
+                out.closeEntry()
+            }
+        }
+        return true
+    }
+
     /** The names of the expansion files an XAPK carries, as entries of it. */
     fun expansions(bundle: File): List<String> = ZipFile(bundle).use { zip ->
         zip.entries().asSequence()
